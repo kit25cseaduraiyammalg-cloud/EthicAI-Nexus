@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>EthicAI Nexus</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: linear-gradient(135deg, #0f172a, #1e293b, #020617);
+            color: white;
+            text-align: center;
+            padding: 50px;
+        }
+
+        h1 {
+            color: #38bdf8;
+        }
+
+        .label {
+    color: #94a3b8;   /* light gray */
+}
+
+.value {
+    color: rgb(120, 188, 187);
+    font-weight: bold;
+}
+
+        input {
+            padding: 12px;
+            width: 320px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.2);
+            margin-right: 10px;
+            font-size: 16px;
+            background: rgba(255,255,255,0.08);
+            color: white;
+        }
+
+        input::placeholder {
+            color: #94a3b8;
+        }
+
+        input:focus {
+            outline: none;
+            border: 2px solid #38bdf8;
+            box-shadow: 0 0 8px #38bdf8;
+        }
+
+        button {
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: none;
+            background: #38bdf8;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0ea5e9;
+            transform: scale(1.05);
+            transition: 0.3s;
+        }
+
+        .card {
+            display: none;
+            margin-top: 30px;
+            padding: 25px;
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            width: 420px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .explanation {
+    color: #e2e8f0;
+}
+
+.suggestion {
+    color: #38bdf8;
+    font-weight: bold;
+}
+.confidence {
+    color: #facc15; /* yellow */
+    font-weight: bold;
+}
+        .safe { color: #22c55e; font-weight: bold; }
+        .risk { color: #ef4444; font-weight: bold; }
+    </style>
+</head>
+
+<body>
+
+<h1>EthicAI Nexus</h1>
+<p>Real-Time Ethical Intelligence System</p>
+
+<input type="text" id="inputText" placeholder="Enter text..." />
+<button onclick="analyze()">Analyze</button>
+
+<div class="card" id="resultCard">
+    <p id="scores"></p>
+    <p id="risk"></p>
+    <p id="output"></p>
+    <p id="confidence"></p>
+    <p id="suggestion"></p>
+</div>
+
+<script>
+async function analyze() {
+
+    let text = document.getElementById("inputText").value;
+
+    if (!text) {
+        alert("Please enter some text!");
+        return;
+    }
+
+    try {
+        let res = await fetch("http://127.0.0.1:8000/analyze", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({text})
+        });
+
+        let data = await res.json();
+
+        document.getElementById("resultCard").style.display = "block";
+
+        // Scores
+        document.getElementById("scores").innerHTML =
+`<span class="label">🧠 Bias:</span> <span class="value">${data.bias ? "Yes" : "No"}</span> |
+ <span class="label">⚠ Toxicity:</span> <span class="value">${data.toxicity ? "Yes" : "No"}</span> |
+ <span class="label">🔐 Privacy:</span> <span class="value">${data.privacy ? "Yes" : "No"}</span>`;
+        // Risk
+        let riskText = (data.bias || data.toxicity || data.privacy) ? "Risky" : "Safe";
+
+        document.getElementById("risk").innerHTML =
+            "Status: <span class='" + (riskText === "Safe" ? "safe" : "risk") + "'>" + riskText + "</span>";
+
+        // Explanation
+        document.getElementById("output").innerText =
+            "Explanation: " + data.explanation.join(", ");
+
+        // Confidence
+        document.getElementById("confidence").innerText =
+            "Confidence: " + data.confidence + "%";
+
+        // Suggestion
+        document.getElementById("suggestion").innerText =
+            "Suggestion: " + data.suggestion;
+
+            document.getElementById("output").innerHTML =
+    `<span class="label">Explanation:</span> <span class="explanation">${data.explanation.join(", ")}</span>`;
+
+    document.getElementById("confidence").innerHTML =
+    `<span class="label">Confidence:</span> <span class="confidence">${data.confidence}%</span>`;
+
+document.getElementById("suggestion").innerHTML =
+    `<span class="label">Suggestion:</span> <span class="suggestion">${data.suggestion}</span>`;
+    
+    } catch (error) {
+        alert("Backend not connected ❌");
+        console.error(error);
+    }
+}
+</script>
+
+</body>
+</html>
