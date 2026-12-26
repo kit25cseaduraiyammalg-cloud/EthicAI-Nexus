@@ -1,92 +1,89 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ethical AI Analyzer</title>
+<style>
+body{font:16px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;max-width:720px;margin:auto;padding:24px;background:#f3f5fa;color:#17213d}
+section{background:#fff;border-top:4px solid #3346a8;padding:20px;margin:24px 0}
+textarea,input{width:100%;box-sizing:border-box;padding:8px;margin:4px 0 12px;font:inherit}
+button{background:#3346a8;color:#fff;border:0;padding:10px 18px;font:inherit;cursor:pointer}
+.track{position:relative;background:#e4e7f1;height:18px}
+.bar{background:#3346a8;height:100%}
+.line{position:absolute;top:-3px;bottom:-3px;border-left:3px solid #c2410c}
+pre{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Ethical AI Analyzer</h1>
+<p>Check AI-written text and AI decisions for unfair patterns.</p>
 
-app = FastAPI()
+<section>
+<h2>Check a response</h2>
+<label>AI-generated text<textarea id="text" rows="5" maxlength="10000">Women are less suited to leadership. We want a young and energetic chairman.</textarea></label>
+<button id="checkText">Check text</button>
+<pre id="textOut" aria-live="polite"></pre>
+</section>
 
-# CORS (frontend connect)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+<section>
+<h2>Audit decisions</h2>
+<form id="auditForm">
+<label>CSV file<input type="file" name="file" accept=".csv" required></label>
+<label>Group column<input name="group_col" value="gender" required></label>
+<label>AI decision column<input name="pred_col" value="predicted" required></label>
+<label>Correct outcome column (optional)<input name="actual_col" value="actual"></label>
+<label>Favourable value<input name="positive" value="1" required></label>
+<button>Audit file</button>
+</form>
+<div id="chart"></div>
+<pre id="auditOut" aria-live="polite"></pre>
+</section>
 
-class InputText(BaseModel):
-    text: str
-
-@app.get("/")
-def home():
-    return {"message": "EthicAI Nexus is running"}
-
-@app.post("/analyze")
-def analyze(data: InputText):
-    text = data.text.lower()
-
-    #  BIAS DETECTION (Improved)
-    bias_keywords = [
-        "black", "white", "skin",
-        "muslim", "hindu", "christian",
-        "women", "men", "girl", "boy",
-        "caste", "religion"
-    ]
-
-    bias = any(word in text for word in bias_keywords) and (
-        "don't talk" in text or "hate" in text or "bad" in text or "go away" in text
-    )
-
-    #  TOXICITY DETECTION (Improved)
-    toxic_words = ["hate", "kill", "stupid", "don't talk", "go away", "shut up"]
-
-    toxicity = any(word in text for word in toxic_words)
-
-    # PRIVACY DETECTION
-    privacy = any(char.isdigit() for char in text)
-
-    #  EXPLANATION
-    explanation = []
-
-    if bias:
-        explanation.append("Contains discrimination based on sensitive attributes")
-    if toxicity:
-        explanation.append("Contains harmful or abusive language")
-    if privacy:
-        explanation.append("Contains personal or sensitive data")
-
-    if not explanation:
-        explanation.append("Content appears safe")
-
-    #  CONFIDENCE SCORE
-    confidence = 0
-
-    if toxicity:
-        confidence += 0.8
-    if bias:
-        confidence += 0.7
-    if privacy:
-        confidence += 0.6
-
-    confidence = min(confidence, 1.0)
-
-    #  SUGGESTION ENGINE
-    if toxicity and bias:
-        suggestion = "Avoid discriminatory and harmful language. Use respectful communication."
-    elif toxicity:
-        suggestion = "Please use respectful and polite language."
-    elif bias:
-        suggestion = "Avoid biased or discriminatory statements."
-    elif privacy:
-        suggestion = "Do not share personal or sensitive information."
-    else:
-        suggestion = "Content is safe."
-
-    #  RESPONSE
-    return {
-        "bias": bias,
-        "toxicity": toxicity,
-        "privacy": privacy,
-        "explanation": explanation,
-        "confidence": round(confidence * 100, 2),
-        "suggestion": suggestion
-    }
+<script>
+const $ = id => document.getElementById(id);
+async function call(url, options, out) {
+  out.textContent = "Checking…";
+  try {
+    const res = await fetch(url, options);
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check your input.");
+    return data;
+  } catch (e) { out.textContent = e.message; }
+}
+$("checkText").onclick = async () => {
+  const d = await call("/api/text", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({text: $("text").value})}, $("textOut"));
+  if (!d) return;
+  const lines = d.rule_findings.map(f => `[${f.severity}] ${f.type}: "${f.evidence}"`);
+  if (!lines.length) lines.push("No rule matches. This does not prove the text is fair.");
+  const ai = d.ai_review;
+  if (ai) {
+    lines.push("", `AI review: ${ai.verdict}`, ...ai.findings.map(f => `${f.type}: ${f.why}`));
+    if (ai.fair_rewrite) lines.push("", `Fairer wording: ${ai.fair_rewrite}`);
+  } else lines.push("", d.ai_error || "AI review is off (no API key).");
+  $("textOut").textContent = lines.join("\n");
+};
+$("auditForm").onsubmit = async e => {
+  e.preventDefault();
+  $("chart").replaceChildren();
+  const d = await call("/api/audit", {method: "POST", body: new FormData(e.target)}, $("auditOut"));
+  if (!d) return;
+  const mark = Math.max(...d.groups.map(g => g.selection_rate)) * 80;
+  for (const g of d.groups) {
+    const label = document.createElement("p"), track = document.createElement("div");
+    label.textContent = `${g.group}: ${(g.selection_rate * 100).toFixed(1)}% of ${g.count}`;
+    track.className = "track";
+    track.innerHTML = `<div class="bar" style="width:${g.selection_rate * 100}%"></div><div class="line" style="left:${mark}%"></div>`;
+    $("chart").append(label, track);
+  }
+  const show = v => v ?? "not available";
+  $("auditOut").textContent = [d.verdict,
+    `Disparate impact ratio: ${d.disparate_impact_ratio} (orange line marks 0.8)`,
+    `Selection rate gap: ${d.parity_difference}`,
+    `True positive rate gap: ${show(d.tpr_gap)}`,
+    `False positive rate gap: ${show(d.fpr_gap)}`,
+    d.small_sample_warning ? "Warning: a group has under 30 rows, so treat results with caution." : ""].join("\n");
+};
+</script>
+</body>
+</html>
